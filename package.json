@@ -1,0 +1,24 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Twiggy Genie — AI-powered food ordering platform over MCP",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@twiggy/api",
+    "build:api": "npm run build --workspace=@twiggy/api",
+    "typecheck:api": "npm run typecheck --workspace=@twiggy/api",
+    "test:api": "npm run test --workspace=@twiggy/api",
+    "db:generate": "npm run db:generate --workspace=@twiggy/api",
+    "db:migrate": "npm run db:migrate --workspace=@twiggy/api",
+    "db:migrate:deploy": "npm run db:migrate:deploy --workspace=@twiggy/api",
+    "db:seed": "npm run db:seed --workspace=@twiggy/api",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

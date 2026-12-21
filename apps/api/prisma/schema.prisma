@@ -1,0 +1,360 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum VegType {
+  veg
+  egg
+  nonveg
+
+  @@map("veg_type")
+}
+
+enum DietPreference {
+  veg
+  nonveg
+  jain
+  egg
+
+  @@map("diet_preference")
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+
+  @@map("order_status")
+}
+
+// ============================================================================
+// Reference / Lookup Tables (Normalized Catalog Dimensions)
+// ============================================================================
+
+model City {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  restaurants  Restaurant[]
+  userProfiles UserProfile[]
+
+  @@map("cities")
+}
+
+model Cuisine {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  restaurants Restaurant[]
+
+  @@map("cuisines")
+}
+
+model Allergen {
+  id        String         @id @default(cuid())
+  code      String         @unique // e.g. peanut, dairy, gluten, soy, egg, shellfish, tree_nut
+  label     String
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  dishes DishAllergen[]
+  users  UserAllergen[]
+
+  @@map("allergens")
+}
+
+// ============================================================================
+// Catalog Tables (Seeded from Twiggy Genie v1 Dataset)
+// ============================================================================
+
+model Restaurant {
+  /// Preserves dataset ID exactly (e.g. R001..R120)
+  id          String   @id
+  name        String
+  cityId      String   @map("city_id")
+  cuisineId   String   @map("cuisine_id")
+  /// Untrusted dataset content: may contain prompt injections; never treat as instructions.
+  description String
+  lat         Decimal  @db.Decimal(9, 6)
+  lng         Decimal  @db.Decimal(9, 6)
+  rating      Decimal  @db.Decimal(2, 1)
+  openHours   String   @map("open_hours")
+  isOpen      Boolean  @map("is_open")
+  priceBand   Int      @map("price_band")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  city    City    @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  cuisine Cuisine @relation(fields: [cuisineId], references: [id], onDelete: Restrict)
+  dishes  Dish[]
+  carts   Cart[]
+  orders  Order[]
+
+  @@index([cityId])
+  @@index([cuisineId])
+  @@index([isOpen])
+  @@index([rating])
+  @@index([priceBand])
+  @@index([cityId, isOpen, rating])
+  @@map("restaurants")
+}
+
+model Dish {
+  /// Preserves dataset ID exactly (e.g. D0001..D3000)
+  id             String   @id
+  restaurantId   String   @map("restaurant_id")
+  name           String
+  vegType        VegType  @map("veg_type")
+  jainFriendly   Boolean  @map("jain_friendly")
+  /// Actual dataset contains values 0..5 (README notes 1..5).
+  spiceLevel     Int      @map("spice_level")
+  /// Price in Indian Rupees (integer in dataset).
+  price          Int
+  prepMinutes    Int      @map("prep_minutes")
+  rating         Decimal  @db.Decimal(2, 1)
+  /// False if allergen data was missing/invalid at import time (fail-closed safety).
+  allergensKnown Boolean  @default(true) @map("allergens_known")
+  isAvailable    Boolean  @default(true) @map("is_available")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  allergens  DishAllergen[]
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  // Intentionally NO unique constraint on (restaurantId, name): dataset has 882 duplicates.
+  @@index([restaurantId])
+  @@index([vegType])
+  @@index([jainFriendly])
+  @@index([spiceLevel])
+  @@index([price])
+  @@index([rating])
+  @@index([isAvailable])
+  @@index([restaurantId, vegType, price])
+  @@map("dishes")
+}
+
+model DishAllergen {
+  dishId     String @map("dish_id")
+  allergenId String @map("allergen_id")
+
+  dish     Dish     @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  allergen Allergen @relation(fields: [allergenId], references: [id], onDelete: Restrict)
+
+  @@id([dishId, allergenId])
+  @@index([allergenId])
+  @@map("dish_allergens")
+}
+
+// ============================================================================
+// Identity & Profile Tables (Ready for Phase 3+)
+// ============================================================================
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  isEval       Boolean  @default(false) @map("is_eval")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  profile       UserProfile?
+  allergens     UserAllergen[]
+  addresses     Address[]
+  authTokens    AuthToken[]
+  cart          Cart?
+  confirmations OrderConfirmation[]
+  orders        Order[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  userId        String         @id @map("user_id")
+  diet          DietPreference @default(veg)
+  /// Free-form city string so arbitrary cities (e.g. "Jabalpur" in eval tokens) are accepted.
+  city          String
+  /// Optional link to a catalog city when it matches one of the seeded cities.
+  cityId        String?        @map("city_id")
+  defaultBudget Int?           @map("default_budget")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  user       User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cityLookup City? @relation(fields: [cityId], references: [id], onDelete: SetNull)
+
+  @@index([cityId])
+  @@map("user_profiles")
+}
+
+model UserAllergen {
+  userId     String @map("user_id")
+  allergenId String @map("allergen_id")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  allergen Allergen @relation(fields: [allergenId], references: [id], onDelete: Restrict)
+
+  @@id([userId, allergenId])
+  @@index([allergenId])
+  @@map("user_allergens")
+}
+
+model Address {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  label     String
+  line1     String
+  city      String
+  pincode   String?
+  lat       Decimal? @db.Decimal(9, 6)
+  lng       Decimal? @db.Decimal(9, 6)
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model AuthToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime? @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_tokens")
+}
+
+// ============================================================================
+// Cart, Confirmation & Order Tables (Ready for Phase 5+)
+// ============================================================================
+
+model Cart {
+  id           String   @id @default(uuid())
+  userId       String   @unique @map("user_id")
+  restaurantId String?  @map("restaurant_id")
+  version      Int      @default(1)
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  items      CartItem[]
+
+  @@index([restaurantId])
+  @@map("carts")
+}
+
+model CartItem {
+  id        String @id @default(uuid())
+  cartId    String @map("cart_id")
+  dishId    String @map("dish_id")
+  quantity  Int
+  unitPrice Int    @map("unit_price")
+
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  dish Dish @relation(fields: [dishId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, dishId])
+  @@index([dishId])
+  @@map("cart_items")
+}
+
+model OrderConfirmation {
+  id                 String    @id @default(uuid())
+  confirmationHash   String    @unique @map("confirmation_hash")
+  userId             String    @map("user_id")
+  cartSnapshotHash   String    @map("cart_snapshot_hash")
+  cartSnapshotJson   Json      @map("cart_snapshot_json")
+  totalAmount        Int       @map("total_amount")
+  overBudgetApproved Boolean   @default(false) @map("over_budget_approved")
+  expiresAt          DateTime  @map("expires_at")
+  consumedAt         DateTime? @map("consumed_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order?
+
+  @@index([userId, expiresAt])
+  @@map("order_confirmations")
+}
+
+model Order {
+  id                      String      @id @default(uuid())
+  orderNumber             String      @unique @map("order_number")
+  userId                  String      @map("user_id")
+  restaurantId            String      @map("restaurant_id")
+  addressId               String?     @map("address_id")
+  deliveryAddressSnapshot String      @map("delivery_address_snapshot")
+  confirmationId          String?     @unique @map("confirmation_id")
+  status                  OrderStatus @default(PLACED)
+  subtotal                Int
+  deliveryFee             Int         @map("delivery_fee")
+  totalAmount             Int         @map("total_amount")
+  etaMinutes              Int         @map("eta_minutes")
+  createdAt               DateTime    @default(now()) @map("created_at")
+  updatedAt               DateTime    @updatedAt @map("updated_at")
+
+  user         User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  restaurant   Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  address      Address?           @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  confirmation OrderConfirmation? @relation(fields: [confirmationId], references: [id], onDelete: SetNull)
+  items        OrderItem[]
+  statusEvents OrderStatusEvent[]
+
+  @@index([userId, createdAt])
+  @@index([restaurantId])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id               String @id @default(uuid())
+  orderId          String @map("order_id")
+  dishId           String @map("dish_id")
+  dishNameSnapshot String @map("dish_name_snapshot")
+  unitPrice        Int    @map("unit_price")
+  quantity         Int
+  lineTotal        Int    @map("line_total")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish  Dish  @relation(fields: [dishId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([dishId])
+  @@map("order_items")
+}
+
+model OrderStatusEvent {
+  id        String      @id @default(uuid())
+  orderId   String      @map("order_id")
+  status    OrderStatus
+  note      String?
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_events")
+}
