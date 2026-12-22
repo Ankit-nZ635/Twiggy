@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import path from "node:path";
 import dotenv from "dotenv";
 import { z } from "zod";
@@ -6,6 +7,8 @@ import { z } from "zod";
 const repoRoot = path.resolve(__dirname, "../../../..");
 dotenv.config({ path: path.join(repoRoot, ".env") });
 dotenv.config({ path: path.resolve(__dirname, "../../.env"), override: true });
+
+const durationRegex = /^\d+[smhd]$/;
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -20,14 +23,48 @@ const envSchema = z.object({
       "DATABASE_URL must be a valid PostgreSQL connection string",
     ),
   DATASET_DIR: z.string().default("./data/dataset/twiggy_genie_v1"),
+  JWT_SECRET: z.string().optional(),
+  JWT_EXPIRES_IN: z
+    .string()
+    .regex(durationRegex, "JWT_EXPIRES_IN must look like 15m, 2h, 24h, or 7d")
+    .default("24h"),
+  EVAL_JWT_EXPIRES_IN: z
+    .string()
+    .regex(durationRegex, "EVAL_JWT_EXPIRES_IN must look like 15m, 2h, 24h, or 7d")
+    .default("2h"),
+  BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(10),
 });
 
-export type EnvConfig = z.infer<typeof envSchema> & {
+export type EnvConfig = Omit<z.infer<typeof envSchema>, "JWT_SECRET"> & {
+  JWT_SECRET: string;
   repoRoot: string;
   resolvedDatasetDir: string;
 };
 
 let cachedEnv: EnvConfig | null = null;
+let fallbackDevSecret: string | null = null;
+
+function resolveJwtSecret(nodeEnv: "development" | "test" | "production", raw?: string): string {
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed.length >= 32) {
+    return trimmed;
+  }
+  if (nodeEnv === "production") {
+    throw new Error(
+      "Invalid environment configuration: JWT_SECRET must be set to at least 32 characters in production",
+    );
+  }
+  if (trimmed.length > 0 && trimmed.length < 32) {
+    throw new Error(
+      "Invalid environment configuration: JWT_SECRET must be at least 32 characters when provided",
+    );
+  }
+  // Ephemeral secret only for non-production environments when JWT_SECRET is omitted (e.g. unit tests)
+  if (!fallbackDevSecret) {
+    fallbackDevSecret = crypto.randomBytes(48).toString("hex");
+  }
+  return fallbackDevSecret;
+}
 
 export function getEnv(): EnvConfig {
   if (cachedEnv) return cachedEnv;
@@ -40,12 +77,15 @@ export function getEnv(): EnvConfig {
     throw new Error(`Invalid environment configuration: ${details}`);
   }
 
+  const jwtSecret = resolveJwtSecret(parsed.data.NODE_ENV, parsed.data.JWT_SECRET);
+
   const resolvedDatasetDir = path.isAbsolute(parsed.data.DATASET_DIR)
     ? parsed.data.DATASET_DIR
     : path.resolve(repoRoot, parsed.data.DATASET_DIR);
 
   cachedEnv = {
     ...parsed.data,
+    JWT_SECRET: jwtSecret,
     repoRoot,
     resolvedDatasetDir,
   };

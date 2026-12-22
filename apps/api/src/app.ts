@@ -4,7 +4,10 @@ import helmet from "helmet";
 import { getEnv } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { requestLogger } from "./middleware/requestLogger";
+import { authRouter } from "./routes/auth";
+import { evalRouter } from "./routes/eval";
 import { healthRouter } from "./routes/health";
+import { profileRouter } from "./routes/profile";
 
 export function createApp(): Express {
   const env = getEnv();
@@ -25,6 +28,9 @@ export function createApp(): Express {
   app.use(express.json({ limit: "1mb" }));
 
   app.use(healthRouter);
+  app.use("/api/auth", authRouter);
+  app.use("/api/profile", profileRouter);
+  app.use("/api/eval", evalRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
