@@ -5,9 +5,12 @@ import { getEnv } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { requestLogger } from "./middleware/requestLogger";
 import { authRouter } from "./routes/auth";
+import { cartRouter } from "./routes/cart";
 import { evalRouter } from "./routes/eval";
 import { healthRouter } from "./routes/health";
+import { ordersRouter } from "./routes/orders";
 import { profileRouter } from "./routes/profile";
+import { restaurantsRouter } from "./routes/restaurants";
 
 export function createApp(): Express {
   const env = getEnv();
@@ -31,6 +34,9 @@ export function createApp(): Express {
   app.use("/api/auth", authRouter);
   app.use("/api/profile", profileRouter);
   app.use("/api/eval", evalRouter);
+  app.use("/api/restaurants", restaurantsRouter);
+  app.use("/api/cart", cartRouter);
+  app.use("/api/orders", ordersRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

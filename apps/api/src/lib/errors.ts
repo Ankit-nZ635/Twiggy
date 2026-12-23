@@ -42,9 +42,16 @@ export class NotFoundError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(message: string, code = "CONFLICT") {
-    super(409, code, message);
+  constructor(message: string, code = "CONFLICT", details?: unknown) {
+    super(409, code, message, details);
     this.name = "ConflictError";
+  }
+}
+
+export class BusinessRuleError extends AppError {
+  constructor(message: string, code = "BUSINESS_RULE_VIOLATION", details?: unknown) {
+    super(422, code, message, details);
+    this.name = "BusinessRuleError";
   }
 }
 

@@ -2,6 +2,7 @@ import { createApp } from "./app";
 import { getEnv } from "./config/env";
 import { connectDatabase, disconnectDatabase } from "./db/prisma";
 import { logger } from "./lib/logger";
+import { clearAllSimulationTimers } from "./services/orderSimulator";
 
 async function start(): Promise<void> {
   const env = getEnv();
@@ -37,6 +38,7 @@ async function start(): Promise<void> {
     forceTimer.unref();
 
     server.closeIdleConnections?.();
+    clearAllSimulationTimers();
     server.close(async () => {
       clearTimeout(forceTimer);
       await disconnectDatabase();

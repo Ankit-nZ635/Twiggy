@@ -312,7 +312,12 @@ model Order {
   subtotal                Int
   deliveryFee             Int         @map("delivery_fee")
   totalAmount             Int         @map("total_amount")
-  etaMinutes              Int         @map("eta_minutes")
+  /// Nullable when location coordinates/city are insufficient to compute travel time honestly.
+  etaMinutes              Int?        @map("eta_minutes")
+  deliveryDistanceKm      Decimal?    @map("delivery_distance_km") @db.Decimal(6, 2)
+  etaBasis                String      @default("insufficient_location") @map("eta_basis")
+  cancelledAt             DateTime?   @map("cancelled_at")
+  cancellationReason      String?     @map("cancellation_reason")
   createdAt               DateTime    @default(now()) @map("created_at")
   updatedAt               DateTime    @updatedAt @map("updated_at")
 
@@ -355,6 +360,7 @@ model OrderStatusEvent {
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
+  @@unique([orderId, status])
   @@index([orderId, createdAt])
   @@map("order_status_events")
 }

@@ -33,6 +33,15 @@ const envSchema = z.object({
     .regex(durationRegex, "EVAL_JWT_EXPIRES_IN must look like 15m, 2h, 24h, or 7d")
     .default("2h"),
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(10),
+  CONFIRMATION_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+  DELIVERY_SPEED_KMH: z.coerce.number().positive().max(120).default(25),
+  DELIVERY_FEE_RUPEES: z.coerce.number().int().min(0).max(500).default(30),
+  BUDGET_APPROVAL_THRESHOLD: z.coerce.number().int().positive().default(2000),
+  ORDER_STATUS_STEP_MS: z.coerce.number().int().min(50).max(600000).default(15000),
+  ORDER_SIMULATOR_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
 });
 
 export type EnvConfig = Omit<z.infer<typeof envSchema>, "JWT_SECRET"> & {
